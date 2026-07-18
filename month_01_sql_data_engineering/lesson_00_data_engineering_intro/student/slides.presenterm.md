@@ -2,6 +2,7 @@
 title: Data Engineering Course - roadmapa i narzedzia
 author: Course intro
 date: 2026-07-12
+
 ---
 
 # Programmer -> Data Engineer
@@ -88,6 +89,10 @@ Po kursie umiesz zbudowac, wyslac i wyjasnic produkcyjny pipeline od zera.
 - dodac data quality check, ktory zatrzyma pipeline przy zlych danych
 - zaplanowac zadanie w Airflow (DAG, task, dependency, retry)
 
+<!-- end_slide -->
+
+# Docelowa umiejetnosc: praktyka
+
 **Modelowanie**
 - opisac model wymiaru i model faktow (star schema)
 - dobrac typ join i uzasadnic decyzje
@@ -126,34 +131,13 @@ Data Engineer pyta: czy wynik jest poprawny, powtarzalny i zrozumialy jutro?
 # Dwie sciezki danych
 
 ```text
-SCIEZKA 1: batch / transakcje         SCIEZKA 2: stream / eventy
+BATCH / transakcje
+App -> Production DB -> snapshot / CDC -> Bronze -> Silver -> Gold
 
-  App / Service                          App / Service
-       |                                      |
-       | transakcje (INSERT)                  | emituje eventy
-       v                                      v
-  Production DB (OLTP)               Kafka / PubSub
-       |                                      |
-       | snapshot / CDC                       | consumer
-       |                                      |
-       +-----------------+--------------------+
-                         |
-                         v
-                  +--------------+
-                  | Bronze (raw) |  <- surowe, niezmienione
-                  +--------------+
-                         |
-                         v
-                  +--------------+
-                  | Silver       |  <- zwalidowane, oczyszczone
-                  +--------------+
-                         |
-                         v
-                  +--------------+
-                  | Gold (marts) |  <- agregaty, metryki
-                  +--------------+
-                    |         |
-             Dashboards    ML / Alerts
+STREAM / eventy
+App -> Kafka / PubSub -> consumer -> Bronze -> Silver -> Gold
+
+Gold -> Dashboards / ML / Alerts
 ```
 
 Event = fakt ze cos sie stalo: order_created, payment_failed, page_view.
@@ -164,40 +148,22 @@ Obie sciezki laduja do tych samych warstw Medallion.
 # Wizualnie: trusted data flow
 
 ```text
-  +------------+   +---------------+   +------------+
-  | Source DB  |   | API / Files   |   | Kafka/CDC  |
-  +------------+   +---------------+   +------------+
-        |                  |                  |
-        +------------------+------------------+
-                           |
-                  [ ingestion / extraction ]
-                           |
-                           v
-             +-----------------------------+
-             |  BRONZE             raw     |
-             |  surowe, niezmienione dane  |
-             |  ladowane z datestamp       |
-             +-----------------------------+
-                           |
-                  [ SQL / dbt transforms ]
-                           |
-                           v
-             +-----------------------------+
-             |  SILVER            clean    |
-             |  zwalidowane, sklejone      |
-             |  bez duplikatow, typowane   |
-             +-----------------------------+
-                           |
-                  [ data quality checks ]
-                           |
-                           v
-             +-----------------------------+
-             |  GOLD               mart    |
-             |  agregaty gotowe            |
-             |  do analizy i raportowania  |
-             +-----------------------------+
-                     |             |
-               Dashboards      ML / Reports
+Source DB / API / Files / Kafka
+  |
+  v
+[ ingestion / extraction ]
+  |
+  v
+BRONZE  raw data, blisko zrodla
+  |
+  v
+SILVER  clean data, typy, dedup, joiny
+  |
+  v
+GOLD    marts, metryki, raporty
+  |
+  v
+Dashboards / ML / Reports
 ```
 
 Ten slajd jest mapa rozmowy: source, ingestion, Bronze, Silver, Gold, quality i odbiorcy.
@@ -207,38 +173,25 @@ Ten slajd jest mapa rozmowy: source, ingestion, Bronze, Silver, Gold, quality i 
 # Pelniejsza mapa architektury
 
 ```text
-+--------------------------------------------------------------+
-|  SOURCE LAYER                                                |
-|  App DB       SaaS API       CSV/JSON       Event stream     |
-+--------------------------------------------------------------+
-       |            |               |               |
-       +------------+---------------+---------------+
-                              |
-                   [ Airflow: schedules, retry, alert ]
-                              |
-              +---------------+---------------+
-              |                               |
-          batch copy                   CDC / streaming
-              |                               |
-              +---------------+---------------+
-                              |
-+--------------------------------------------------------------+
-|  DATA LAKE / WAREHOUSE                                       |
-|                                                              |
-|  BRONZE              SILVER               GOLD               |
-|  surowe pliki        joins + dedup        metryki, agregaty  |
-|  bez transformacji   typy, NULL, schema   gotowe do analizy  |
-+--------------------------------------------------------------+
-                              |
-                   [ dbt tests / Great Expectations ]
-                              |
-+--------------------------------------------------------------+
-|  SERVING LAYER                                               |
-|  BI tools    Notebooks    ML models    REST API    Alerts    |
-+--------------------------------------------------------------+
+SOURCE LAYER
+  App DB / SaaS API / CSV / Events
+        |
+        v
+ORCHESTRATION
+  Airflow: schedule, retry, alert
+        |
+        v
+DATA LAKE / WAREHOUSE
+  Bronze -> Silver -> Gold
+        |
+        v
+QUALITY
+  dbt tests / Great Expectations
+        |
+        v
+SERVING
+  BI / Notebooks / ML / API / Alerts
 ```
-
-To jest mapa, ktora trzymamy w glowie przez caly pierwszy miesiac kursu.
 
 <!-- end_slide -->
 
@@ -251,19 +204,19 @@ Application
   | writes transactions
   v
 Production DB  -- daily snapshots / CDC -->  Data Lake / Bronze
-
 Application
   | emits events
   v
 Kafka / PubSub --------------------------->  Data Lake / Bronze
-
 Data Lake / Bronze
   -> Silver / master data
   -> Gold marts / OLAP cubes
   -> Metrics / dashboards / decisions
 ```
 
-Najwazniejsze: aplikacja tworzy dane, ale metryka powstaje dopiero po przeplywie, czyszczeniu i modelowaniu.
+Najwazniejsze:
+- aplikacja tworzy dane,
+- metryka powstaje po czyszczeniu i modelowaniu.
 
 <!-- end_slide -->
 
@@ -281,13 +234,12 @@ Extract -> Load -> Transform
 dane najpierw ladujemy do lake/warehouse, potem transformujemy SQL/dbt/Spark
 ```
 
-W kursie:
+Dlaczego ELT wygrywa w nowoczesnym DE:
 
-- miesiac 1: rozumiemy roznice i vocabulary,
-- miesiac 2: budujemy maly Python ETL,
-- miesiac 4: budujemy ELT/dbt i orchestration.
-
-> **Pytanie:** masz API ktore zwraca JSON orders. Dane sa brudne — NULL-e, duplikaty. Kiedy czyscisz: przed czy po zaladowaniu? Co sie stanie jesli wybierzesz zle?
+- surowe dane zostaja w lake — mozesz przetransformowac ponownie bez powrotu do zrodla,
+- warehouse/lakehouse jest wystarczajaco mocny, zeby robic transformacje SQL na skali,
+- zmiana logiki biznesowej = tylko re-run transformacji, nie dotykasz extraction,
+- dbt robi "T" deklaratywnie: testowalny, wersjonowany, z lineage.
 
 <!-- end_slide -->
 
@@ -303,18 +255,11 @@ Data Warehouse = baza analityczna: szybkie SQL po wielu rekordach naraz
 ```
 
 To nie jest "skupisko baz danych".
-To zwykle jeden docelowy system analityczny, do ktorego kopiujemy i porzadkujemy dane z wielu zrodel.
+To zwykle jeden docelowy system analityczny.
+Kopiujemy i porzadkujemy w nim dane z wielu zrodel.
 
-Analogia: biblioteka z katalogiem — wiesz dokladnie gdzie co szukac, ale zanim cos wlozysz, musisz to najpierw opisac i skatalogowac.
-
-```text
-Historia:
-  lata 90.    Teradata, IBM DB2     on-premise, osobny serwer, ogromne koszty
-  2011        Google BigQuery       serverless cloud, pay per query
-  2012        Amazon Redshift       cloud + kolumnowy storage, szybkie agregaty
-  2014        Snowflake             compute oddzielony od storage, autoscaling
-  dzisiaj     Azure Synapse, Databricks SQL, ClickHouse
-```
+Analogia: biblioteka z katalogiem.
+Zanim cos wlozysz, musisz to opisac i skatalogowac.
 
 Kiedy: ustrukturyzowane dane, duzo zapytan BI, stabilny schemat, szybkie agregaty.
 
@@ -326,58 +271,52 @@ Ryzyko: drogi na surowe dane, zmiana schematu bolesna, nie nadaje sie na logi i 
 
 **Jednym zdaniem:** tanie miejsce na pliki — surowe, nieprzetworzone, w kazdym formacie.
 
-Analogia: tani magazyn — wrzucasz wszystko celowo (zebys mogl przetworzyc pozniej), ale bez organizacji nikt nie wie co tam jest.
-
-```text
-Historia:
-  2010-2015  Hadoop / HDFS     pierwszy lake na commodity hardware, trudny w operacji
-  2015+      Amazon S3         object storage zastapil HDFS, tanie i nieograniczone
-             Google GCS, Azure Data Lake Storage (ADLS)
-
-Format ewolucja: CSV -> JSON -> Avro -> Parquet (kolumnowy, 10x szybszy, 5x mniejszy)
-```
+Analogia: tani magazyn.
+Wrzucasz wszystko celowo, zeby przetworzyc pozniej.
+Bez organizacji nikt nie wie, co tam jest.
 
 Technologie: S3 + Parquet + Spark (AWS), GCS + BigQuery External, ADLS + Databricks
 
 Kiedy: ogromne wolumeny, surowe dane do ML, logi, historia, tanie przechowywanie.
 
-Ryzyko: bez governance zamienia sie w data swamp — nikt nie wie co jest, kto jest wlascicielem, czy dane sa swieie.
+Ryzyko: bez governance lake zamienia sie w data swamp.
+Nikt nie wie, co jest w srodku, kto jest wlascicielem i czy dane sa swieze.
 
-> **Pytanie:** lake ma surowe logi z 3 lat. Jak znajdziesz gdzie jest event `order_created` jesli nikt nie zapisal schematu ani wlasciciela?
+> Lake ma surowe logi z 3 lat.
+> Jak znajdziesz event `order_created`, jesli nie ma schematu ani wlasciciela?
 
 <!-- end_slide -->
 
 # Architektura 3: Lakehouse
 
-**Jednym zdaniem:** data lake z gwarancjami SQL — ACID, schemat, time travel na zwyklych plikach Parquet.
+**Jednym zdaniem:** data lake z gwarancjami SQL.
 
-Analogia: magazyn, ktory dostaje system polkow, katalog i reguly — nadal tani storage, ale teraz mozna w nim pracowac jak w bibliotece.
+Dodaje ACID, schemat i time travel na plikach Parquet.
 
 ```text
-Historia:
-  Problem: lake byl tani ale bez ACID, bez schematu, bez wersjonowania
-  2019  Databricks paper "Lakehouse: A New Generation of Open Platforms"
-        koniec debaty lake vs warehouse
+Problem lake:
+  tani storage, ale malo gwarancji tabeli
 
-Table formats — co dodaja ON TOP OF Parquet:
-  Delta Lake  (Databricks, open source)  ACID, time travel, schema evolution
-  Apache Iceberg  (Netflix -> open source) hidden partitioning, snapshot isolation
-  Apache Hudi  (Uber -> open source)       upserts, incremental pull, CDC
+Table formats dodaja:
+  ACID, schema evolution, time travel, upserts
 ```
 
-Technologie: Databricks + Delta Lake, Snowflake (ewoluuje do lakehouse), Apache Iceberg + Trino/Spark
+Technologie:
+- Databricks + Delta Lake,
+- Apache Iceberg + Trino/Spark.
 
 Kiedy: chcesz taniego storage lake + SQL jak warehouse + dostep dla ML.
 
 Ryzyko: bardziej zlozony setup i operacje niz czysty warehouse.
 
-> **Pytanie:** co daje "time travel" na tabeli Iceberg, czego nie ma w zwyklym katalogu plikow Parquet?
-
 <!-- end_slide -->
 
 # Architektura 4: Batch vs Streaming
 
-**Jednym zdaniem:** batch = przetwarzaj dane paczkami w oknach czasu; streaming = przetwarzaj zdarzenia natychmiast gdy przychodza.
+**Jednym zdaniem:**
+
+Batch = przetwarzaj dane paczkami w oknach czasu.
+Streaming = przetwarzaj zdarzenia od razu, gdy przychodza.
 
 ```text
 BATCH                                 STREAMING
@@ -389,9 +328,16 @@ latwiejszy debug i replay             trudniejszy debug (kolejnosc, late data)
 wiekszosc DE pracy dzisiaj            alerting, fraud detection, real-time ML
 ```
 
-Dlaczego uczymy batch jako pierwsze: latwiej kontrolowac grain, joiny, walidacje i retry. Streaming dodaje zlozonosc (late data, ordering, exactly-once) — warto znac batch najpierw.
+Dlaczego batch najpierw:
+- latwiej kontrolowac grain, joiny, walidacje i retry,
+- streaming dodaje late data, ordering i exactly-once.
 
-> **Pytanie:** klient chce "real-time dashboard" z revenue. Czy naprawde potrzebuje streaming, czy wystarczy batch co 5 minut? Co zmienia odpowiedz?
+<!-- end_slide -->
+
+# Batch vs Streaming: pytanie
+
+> Klient chce real-time dashboard z revenue.
+> Czy potrzebuje streaming, czy wystarczy batch co 5 minut?
 
 <!-- end_slide -->
 
@@ -440,8 +386,11 @@ Gold
   dane pod konkretny use case: dashboard, metryka, raport
 ```
 
-Bronze trzyma surowe dane blisko zrodla — mozesz odtworzyc caly pipeline jesli cos sie zepsuje.
-Gold musi miec jasno opisany grain, definicje metryki i zwalidowane dane — odbiorca nie powinien zgadywac co oznacza jeden rekord.
+Bronze trzyma surowe dane blisko zrodla.
+Mozesz odtworzyc pipeline, jesli cos sie zepsuje.
+
+Gold musi miec grain, definicje metryki i checki.
+Odbiorca nie powinien zgadywac, co oznacza jeden rekord.
 
 <!-- end_slide -->
 
@@ -576,7 +525,8 @@ Cel: umiesz napisac i wyjasnic zapytanie SQL od grain po metryke oraz obronic mo
 - Srodowisko developera: Linux, Docker, repozytoria, virtualenv, debugger
 - Projekt: maly ETL jako projekt inzynierski — extract, transform, validate, load, testy, CLI
 
-Cel: umiesz napisac ETL jak projekt, nie jednorazowy skrypt. Twoj kod jest czytelny, testowalny i uruchamialny w powtarzalnym srodowisku.
+Cel: umiesz napisac ETL jak projekt, nie jednorazowy skrypt.
+Twoj kod jest czytelny, testowalny i uruchamialny w powtarzalnym srodowisku.
 
 <!-- end_slide -->
 
@@ -671,4 +621,5 @@ Dla kazdego etapu dodaj notke:
 - co moze pojsc zle,
 - jak sprawdzisz poprawnosc.
 
-Wpisz odpowiedzi w `student/lab/data_flow_workshop.md`. Jesli robisz diagram w Excalidraw, dodaj link albo screenshot obok odpowiedzi.
+Wpisz odpowiedzi w `student/lab/data_flow_workshop.md`.
+Jesli robisz diagram w Excalidraw, dodaj link albo screenshot obok odpowiedzi.

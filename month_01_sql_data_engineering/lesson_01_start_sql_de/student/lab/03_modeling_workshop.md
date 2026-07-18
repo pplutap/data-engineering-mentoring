@@ -2,7 +2,7 @@
 
 Cel: zrozumiec, co oznaczaja rekordy w tabelach i jaki ma byc wynik finalny.
 
-To jest cwiczenie do homeworku. Wpisz odpowiedzi w tym pliku, dodaj go do PR i przenies najwazniejsze wnioski do `homework/lesson_01/`.
+To jest brudnopis do homeworku. Nie oddajesz tego pliku; przenosisz wnioski do `homework/lesson_01/`.
 
 Pracujesz na tabelach z [schema.sql](schema.sql): `customers`, `orders`, `order_items`, `products`.
 

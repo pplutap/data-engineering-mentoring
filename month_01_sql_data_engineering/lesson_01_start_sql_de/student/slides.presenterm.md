@@ -2,6 +2,7 @@
 title: SQL, data flow i rola Data Engineera
 author: Lesson 01
 date: 2026-07-12
+
 ---
 
 # SQL, data flow i rola Data Engineera
@@ -11,7 +12,6 @@ date: 2026-07-12
 Cel: nie tylko napisac query, ale wiedziec co ono znaczy.
 
 <!-- end_slide -->
-
 # Zanim zaczniemy SQL
 
 W tej lekcji pilnujemy jednego pytania:
@@ -20,15 +20,14 @@ W tej lekcji pilnujemy jednego pytania:
 Co oznacza wynik query?
 ```
 
-Potrzebujesz tylko trzech rzeczy:
-
 ```text
 tabela  = dane w wierszach i kolumnach
 JOIN    = polaczenie tabel
 grain   = co oznacza jeden rekord
 ```
 
-Warstwy platformy danych wroca pozniej. Teraz skupiamy sie na malym modelu danych.
+Warstwy platformy danych wroca pozniej.
+Teraz skupiamy sie na malym modelu danych.
 
 <!-- end_slide -->
 
@@ -106,6 +105,12 @@ PK = Primary Key: unikalny identyfikator wiersza w tej tabeli
 FK = Foreign Key: odwolanie do PK w innej tabeli
 ```
 
+JOIN laczy tabele po PK ↔ FK.
+
+<!-- end_slide -->
+
+# Relacje w datasetcie
+
 ```text
 customers  customer_id (PK)
                └─► orders  customer_id (FK)  order_id (PK)
@@ -115,8 +120,12 @@ products   product_id (PK)
                └─► order_items  product_id (FK)
 ```
 
-JOIN laczy tabele po PK ↔ FK.
-Jesli polaczysz po zlej kolumnie — wynik bedzie technicznie poprawny i biznesowo bezsensowny.
+Jesli polaczysz po zlej kolumnie:
+
+```text
+query odpali sie poprawnie,
+ale wynik bedzie biznesowo bezsensowny.
+```
 
 <!-- end_slide -->
 
@@ -126,16 +135,20 @@ SQL robi dwie rozne rzeczy:
 
 ```sql
 -- DDL: zmienia STRUKTURE tabeli
-CREATE TABLE test_orders (...);        -- tworzy tabele testowa
-DROP TABLE IF EXISTS test_orders;      -- usuwa tabele testowa
-ALTER TABLE test_orders ADD COLUMN source_file TEXT; -- zmienia schemat
+CREATE TABLE test_orders (...);
+ALTER TABLE test_orders ADD COLUMN source_file TEXT;
+DROP TABLE IF EXISTS test_orders;
 
 -- DML: zmienia DANE w tabeli
-SELECT * FROM orders;                  -- czytasz  (90% pracy DE)
-INSERT INTO test_orders VALUES (...);  -- wpisujesz
-UPDATE test_orders SET status = 'paid'; -- zmieniasz
-DELETE FROM test_orders WHERE id = 1;  -- usuwasz
+SELECT * FROM orders;
+INSERT INTO test_orders VALUES (...);
+UPDATE test_orders SET status = 'paid';
+DELETE FROM test_orders WHERE id = 1;
 ```
+
+<!-- end_slide -->
+
+# DDL vs DML: zapamietaj
 
 W tej lekcji:
 
@@ -184,7 +197,11 @@ COUNT(orders)      = 2
 COUNT(order_items) = 3   ← zawsze sprawdz przed i po joinie!
 ```
 
-Join `orders → order_items` zwieksza liczbe wierszy, bo kazde zamowienie ma N pozycji.
+Join `orders → order_items` zwieksza liczbe wierszy.
+
+<!-- end_slide -->
+
+# Grain: dobra praktyka
 
 **Dobra praktyka:**
 - przed joiniem: `SELECT COUNT(*) FROM orders`
@@ -208,15 +225,19 @@ order_id | status           item_id | order_id | qty | price
 101      | paid      -----> 1002    | 101      | 2   | 1200
 102      | paid      -----> 1003    | 102      | 1   | 900
 
-Przed JOIN:
-  orders      = 2 wiersze   (grain: 1 order)
-  order_items = 3 wiersze   (grain: 1 pozycja zamowienia)
-
 Po JOIN orders -> order_items:
   wynik       = 3 wiersze   (grain: 1 pozycja zamowienia)
 ```
 
-Najwazniejsze pytanie: czy JOIN zmienil grain wyniku?
+TAK — JOIN zmienil grain wyniku:
+
+```text
+przed JOIN:  grain = 1 zamowienie   (orders: 2 wiersze)
+po JOIN:     grain = 1 pozycja      (order_items: 3 wiersze)
+```
+
+Order 101 pojawia sie dwa razy, bo ma 2 pozycje.
+Jesli teraz policzysz `COUNT(*)` — liczysz pozycje, nie zamowienia.
 
 <!-- end_slide -->
 
@@ -229,7 +250,16 @@ Blad techniczny?     Query sie nie odpala.
 Blad biznesowy?      Query sie odpala, ale liczba znaczy cos innego.
 ```
 
-Przyklady bledow biznesowych:
+Prosty test:
+
+```text
+Czy umiesz powiedziec jednym zdaniem,
+co oznacza 1 wiersz wyniku?
+```
+
+<!-- end_slide -->
+
+# Przyklady bledow biznesowych
 
 ```text
 Problem                    Dlaczego wynik jest zly?
@@ -240,8 +270,6 @@ SUM(unit_price)            cena jednej sztuki != wartosc calej pozycji
 COUNT(*) po JOIN           po JOIN liczysz pozycje, nie zamowienia
 brak grain wyniku          nie wiesz czy 1 wiersz = customer/order/item
 ```
-
-Prosty test: czy umiesz powiedziec jednym zdaniem, co oznacza 1 wiersz wyniku?
 
 <!-- end_slide -->
 
@@ -282,11 +310,23 @@ Ale logicznie baza mysli inaczej.
 Silnik bazodanowy przetwarza query w tej kolejnosci:
 
 ```text
-FROM      → WHERE     → GROUP BY  → HAVING   → SELECT   → ORDER BY  → LIMIT
-skad       ktore        po czym     majac      co         w jakiej    ile
-bierzesz   rekordy      grupujesz   wynik      pokazujesz kolejnosci  wierszy
-           wyrzucasz                agregacji
+FROM -> WHERE -> GROUP BY -> HAVING -> SELECT -> ORDER BY -> LIMIT
+
+FROM      skad bierzesz dane
+WHERE     ktore rekordy wyrzucasz
+GROUP BY  po czym grupujesz
+HAVING    filtr gotowych grup
+SELECT    co pokazujesz
+ORDER BY  kolejnosc wyniku
+LIMIT     ile wierszy
 ```
+
+Alias z `SELECT` nie dziala w `WHERE`.
+`SELECT` jest przetwarzany dopiero po `WHERE`.
+
+<!-- end_slide -->
+
+# Logiczny przeplyw: mnemonik
 
 Zdanie do zapamiętania:
 
@@ -296,8 +336,6 @@ FROM WHERE GROUPS HAVE SELECTED ORDERS LIMITS
 Po polsku:
 "Skad grupy maja wybrane zamowienia z limitami."
 ```
-
-Dlatego alias z `SELECT` nie dziala w `WHERE` — `SELECT` jest przetwarzany dopiero po `WHERE`.
 
 <!-- end_slide -->
 
@@ -352,12 +390,8 @@ FROM / JOIN
   -> LIMIT
 ```
 
-Alias z `SELECT` nie istnieje jeszcze w `WHERE` — `WHERE` jest przetwarzany wczesniej.
-
-```text
-FROM WHERE GROUPS HAVE SELECTED ORDERS LIMITS
-Po polsku: "Skad grupy maja wybrane zamowienia z limitami."
-```
+Alias z `SELECT` nie istnieje jeszcze w `WHERE`.
+`WHERE` jest przetwarzany wczesniej.
 
 <!-- end_slide -->
 
@@ -383,12 +417,13 @@ FROM order_items
 WHERE quantity * unit_price > 100;
 ```
 
-`gross_line_value` nie istnieje jeszcze w momencie WHERE — baza przetwarza WHERE zanim dotrze do SELECT. Dlatego musisz powtorzyc wyrazenie.
+`gross_line_value` nie istnieje jeszcze w momencie WHERE.
+Baza przetwarza WHERE zanim dotrze do SELECT.
+Dlatego musisz powtorzyc wyrazenie.
 
 ```text
-FROM WHERE GROUPS HAVE SELECTED ORDERS LIMITS
-Po polsku: "Skad grupy maja wybrane zamowienia z limitami."
-       ^^^^^^ WHERE jest tu — SELECT dopiero pozniej
+WHERE jest przed SELECT.
+Alias powstaje dopiero w SELECT.
 ```
 
 <!-- end_slide -->
@@ -415,12 +450,13 @@ GROUP BY customer_id
 HAVING COUNT(*) > 1;
 ```
 
-`COUNT(*)` to wynik agregacji — powstaje dopiero po GROUP BY. WHERE nie moze filtrowac czegos, co jeszcze nie istnieje. Dlatego filtr na agregacie idzie do HAVING.
+`COUNT(*)` to wynik agregacji.
+Powstaje dopiero po GROUP BY.
+WHERE nie moze filtrowac czegos, co jeszcze nie istnieje.
 
 ```text
-FROM WHERE GROUPS HAVE SELECTED ORDERS LIMITS
-Po polsku: "Skad grupy maja wybrane zamowienia z limitami."
-                       ^^^^^ HAVING jest tu — po GROUP BY
+HAVING jest po GROUP BY.
+WHERE jest przed GROUP BY.
 ```
 
 <!-- end_slide -->
@@ -430,23 +466,27 @@ Po polsku: "Skad grupy maja wybrane zamowienia z limitami."
 Zanim napiszesz SQL, zapisz 5 rzeczy:
 
 ```text
-1. Pytanie:
+1. Brief:
   Ile revenue ma kazdy customer?
-
 2. Tabele:
   customers, orders, order_items
-
 3. Grain wyniku:
   1 wiersz = 1 klient
-
 4. Metryka:
   revenue = SUM(quantity * unit_price)
-
 5. Check:
   1 customer_id wystepuje max 1 raz w wyniku
 ```
 
-To jest prosty kontrakt: co liczysz, z czego, na jakim grain i jak sprawdzisz wynik.
+<!-- end_slide -->
+
+# Mini brief: po co?
+
+To jest prosty kontrakt:
+- co liczysz,
+- z czego,
+- na jakim grain,
+- jak sprawdzisz wynik.
 
 <!-- end_slide -->
 
@@ -482,11 +522,28 @@ DOBRA definicja:
   grain:    1 wiersz na klienta
 
 CHECKI JAKOSCI:
+  customer_id NOT NULL
+  revenue >= 0
+  COUNT = COUNT(DISTINCT customer_id)
+```
+
+<!-- end_slide -->
+
+# Revenue: co sprawdzaja checki?
+
+Te checki mowia:
+- wynik ma wlasciciela,
+- revenue nie jest ujemne,
+- jest 1 wiersz na klienta.
+
+<!-- end_slide -->
+
+# Revenue: checki jakosci
+
+```text
+CHECKI JAKOSCI:
   check                              dlaczego?
   --------------------------------   --------------------------------
-  customer_id NOT NULL               wynik musi miec wlasciciela
-  revenue >= 0                       revenue nie moze byc ujemne
-  COUNT = COUNT(DISTINCT customer_id) 1 wiersz na klienta
   tylko zamowienia paid              nie licz cancelled jako sprzedazy
   COUNT przed i po JOIN              wiesz czy JOIN zmienil grain
 ```
@@ -497,17 +554,47 @@ Metryka bez definicji, filtra statusu, grain i checkow jest tylko liczba.
 
 # CTE: bonus
 
-CTE = Common Table Expression.
+CTE = `WITH` — nazwany krok wewnatrz query.
 
-Po polsku: nazwany krok wewnatrz jednego query, pisany przez `WITH`.
+Bez CTE — wszystko w jednym bloku, trudno czytac:
 
-CTE nie tworzy stalej tabeli. Pomaga tylko czytac dluzsze query krok po kroku.
+```sql
+SELECT customer_id, SUM(quantity * unit_price) AS revenue
+FROM orders
+JOIN order_items USING (order_id)
+WHERE status = 'paid'
+GROUP BY customer_id
+HAVING SUM(quantity * unit_price) > 0;
+```
 
-W tej lekcji CTE jest bonusowe. Minimum robisz zwyklym `JOIN`, `WHERE`, `GROUP BY` i walidacja.
+Im dluzsze query, tym trudniej zobaczyc co robi kazdy krok.
 
-CTE przyda sie tylko w wersji ambitnej homeworku albo gdy finalne query robi sie za dlugie.
+<!-- end_slide -->
 
-Uzyj CTE dopiero wtedy, gdy query ma kilka logicznych krokow i nazwy krokow pomagaja je czytac.
+# CTE: przyklad z WITH
+
+```sql
+WITH paid_orders AS (
+    SELECT order_id, customer_id
+    FROM orders
+    WHERE status = 'paid'
+),
+line_revenue AS (
+    SELECT order_id, quantity * unit_price AS line_value
+    FROM order_items
+)
+SELECT customer_id, SUM(line_value) AS revenue
+FROM paid_orders
+JOIN line_revenue USING (order_id)
+GROUP BY customer_id;
+```
+
+Wynik identyczny. Kazdy krok ma nazwe — latwiej czytac i debugowac.
+CTE nie tworzy tabeli, istnieje tylko w tym query.
+
+Performance: CTE na tym przykladzie nic nie zmienia.
+Optimizer (SQLite, DuckDB, Postgres) wkleja CTE inline i wykonuje ten sam plan.
+CTE to narzedzie czytelnosci, nie optymalizacji.
 
 <!-- end_slide -->
 
@@ -529,21 +616,23 @@ Bez walidacji mamy tylko nadzieje, nie pewny wynik.
 
 # Java → DE: analogia dla backendowca
 
-| Java/backend | Data Engineering |
-|---|---|
-| kontrakt endpointu | kontrakt danych |
-| DTO/encja | schemat/tabela |
-| request id | order id |
-| logika serwisu | logika transformacji |
-| unit test | check walidacyjny SQL |
-| konsument API | odbiorca danych |
+```text
+Java/backend          Data Engineering
+--------------------  --------------------
+kontrakt endpointu    kontrakt danych
+DTO/encja             schemat/tabela
+request id            order id
+logika serwisu        logika transformacji
+unit test             check walidacyjny SQL
+konsument API         odbiorca danych
+```
 
 <!-- end_slide -->
 
 # Zadania do pracy domowej
 
-1. Obejrz dane i policz rekordy w `customers`, `orders`, `order_items`, `products`.
-2. Policz podstawowe query biznesowe: zamowienia paid, liczba zamowien dla kazdego statusu, revenue.
+1. Obejrz dane i policz rekordy w 4 tabelach.
+2. Policz query biznesowe: paid, statusy, revenue.
 3. Zbuduj finalne query `customer_order_summary`.
 4. Dopisz 4 proste validation checks.
 5. Opisz grain tabel i finalnego wyniku.
@@ -568,6 +657,10 @@ schema.sql    = tworzy tabele
 seed_data.sql = laduje gotowe dane
 ```
 
+<!-- end_slide -->
+
+# Praca domowa: pomocnicze laby
+
 Potem uzyj cwiczen pomocniczych, jesli potrzebujesz prowadzenia krok po kroku:
 
 ```text
@@ -577,7 +670,24 @@ Potem uzyj cwiczen pomocniczych, jesli potrzebujesz prowadzenia krok po kroku:
 4. lab/01_ddl_dml_warmup.sql          -> opcjonalny DDL/DML warm-up
 ```
 
-`teoria.md` jest krotka i konkretna. Do minimum wystarczy, ale po lekcji poszerzaj SQL samodzielnie w internecie.
+`teoria.md` jest krotka i konkretna.
+Do minimum wystarczy.
+Po lekcji poszerzaj SQL samodzielnie w internecie.
+
+<!-- end_slide -->
+
+# Praca domowa: doczytaj
+
+Po lekcji doczytaj szczegolnie:
+- `JOIN`,
+- `GROUP BY`,
+- grain,
+- walidacje,
+- CTE.
+
+<!-- end_slide -->
+
+# Praca domowa: finalny homework
 
 Oddaj:
 
@@ -594,6 +704,10 @@ homework/lesson_01/
 └── 05_interview_answers.md
 ```
 
+<!-- end_slide -->
+
+# Praca domowa: laby i PR
+
 Oddajesz tez rozwiazane laby:
 
 ```text
@@ -605,10 +719,17 @@ student/lab/01_ddl_dml_warmup.sql  # opcjonalnie
 
 Nie oddajesz `student/lab/lesson_01.db`.
 
-Prace oddajesz przez pull request na GitHubie. Tam dostaniesz review i poprawki.
+Prace oddajesz przez pull request na GitHubie.
+Tam dostaniesz review i poprawki.
+
+<!-- end_slide -->
+
+# Pytanie na rozmowie
 
 Pytanie na rozmowie:
 
 ```text
 Co moze pojsc nie tak przy joinie orders i order_items?
 ```
+
+<!-- end_slide -->
