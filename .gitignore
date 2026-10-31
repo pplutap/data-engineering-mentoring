@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.python-version
+
+# IDE
+.vscode/
+.idea/
+
+# Local databases
+*.db
+*.duckdb
+
+# Generated output
+**/output/
